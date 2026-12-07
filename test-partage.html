@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>ROAD TO P1 Partners — Test de connexion</title><style>
+*{box-sizing:border-box}body{background:#121b22;color:#eef3f6;font:16px system-ui;margin:0;padding:24px}main{max-width:640px;margin:auto}section{border:1px solid #40515c;background:#1c2933;border-radius:12px;padding:20px;margin-top:16px}h1{font-size:24px}label{display:block;margin:12px 0 5px}input,textarea,button{font:inherit;border-radius:6px;padding:12px}input,textarea{width:100%;background:#101820;border:1px solid #64748b;color:white}button{background:#b91c1c;color:white;border:0;margin:10px 6px 0 0;cursor:pointer}button:disabled{opacity:.5;cursor:default}#status{white-space:pre-wrap;overflow-wrap:anywhere;color:#facc88}small{color:#cbd5e1}
+</style></head><body><main><h1>ROAD TO P1 Partners</h1><p>V1.0.16 — Test de connexion collaborative</p><p>Cette page de test ne lit ni ne modifie les prospects existants. Utilisez uniquement des messages fictifs.</p>
+<section id="login"><form id="form"><label for="email">Adresse e-mail</label><input id="email" type="email" autocomplete="username" required><label for="password">Mot de passe Partners</label><input id="password" type="password" autocomplete="current-password" required><button id="signin">Se connecter</button></form></section>
+<section id="test" hidden><label for="message">Message de test partagé</label><textarea id="message" rows="4" maxlength="1000"></textarea><button id="save">Enregistrer le test</button><button id="read">Actualiser</button><button id="logout">Se déconnecter</button><p><small>La révision empêche un écrasement silencieux entre deux utilisateurs.</small></p></section><p id="status" role="status" aria-live="polite">Non connecté.</p></main>
+<script>
+'use strict';
+const base='https://qrdaatfkfybhitllsjgf.supabase.co';
+const key='sb_publishable_bqRMsy3yxNOhRgNqUWULrw_te3lu5Qb';
+const rowId='connection_test_v116';
+const el=id=>document.getElementById(id);
+let token=null, revision=null, busy=false;
+function status(s){el('status').textContent=s}
+function lock(v){busy=v;for(const id of ['signin','save','read','logout'])el(id).disabled=v}
+async function api(path,method='GET',body,prefer){
+ const headers={apikey:key,'Content-Type':'application/json'};
+ if(token)headers.Authorization='Bearer '+token;
+ if(prefer)headers.Prefer=prefer;
+ const res=await fetch(base+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
+ const raw=await res.text();let data;try{data=raw?JSON.parse(raw):null}catch{data=null}
+ if(!res.ok)throw Error(data?.msg||data?.message||('HTTP '+res.status));
+ return data;
+}
+const route='/rest/v1/partners_data';
+const filter='?id=eq.'+rowId;
+async function read(){
+ const rows=await api(route+filter+'&select=id,data,revision');
+ if(!Array.isArray(rows))throw Error('Réponse inattendue');
+ revision=rows.length?rows[0].revision:null;
+ el('message').value=rows.length?(rows[0].data?.message||''):'';
+ status(rows.length?'Lecture réussie — révision '+revision:'Aucun message de test pour le moment.'); 
+}
+async function action(fn){if(busy)return;lock(true);try{await fn()}catch(e){status('Erreur : '+e.message)}finally{lock(false)}}
+el('form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
+ try{
+ const auth=await api('/auth/v1/token?grant_type=password','POST',{email:el('email').value.trim(),password:el('password').value});
+ if(!auth?.access_token)throw Error('Session non reçue');
+ token=auth.access_token;el('password').value='';
+ await read();el('login').hidden=true;el('test').hidden=false;
+ }catch(e){token=null;el('password').value='';throw e}
+})});
+el('read').onclick=()=>action(async()=>{if(confirm('Actualiser le message ? Le texte non enregistré sera remplacé.'))await read()});
+el('save').onclick=()=>action(async()=>{
+ const data={message:el('message').value};let rows;
+ if(revision===null){
+ rows=await api(route,'POST',{id:rowId,data,revision:1,updated_at:new Date().toISOString()},'return=representation');
+ }else{
+ rows=await api(route+filter+'&revision=eq.'+revision,'PATCH',{data,revision:revision+1,updated_at:new Date().toISOString()},'return=representation');
+ }
+ if(!Array.isArray(rows)||rows.length!==1)throw Error('Conflit de révision ou accès refusé. Copiez votre texte avant d’actualiser.');
+ revision=rows[0].revision;status('Enregistrement confirmé — révision '+revision);
+});
+el('logout').onclick=()=>{token=null;revision=null;el('message').value='';el('test').hidden=true;el('login').hidden=false;status('Déconnecté.');};
+</script></body></html>
