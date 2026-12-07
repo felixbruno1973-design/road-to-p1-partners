@@ -143,6 +143,8 @@ input.onchange=()=>action(async()=>{
  function eq(a,b){return JSON.stringify(a)===JSON.stringify(b)}
  function merge(a,b,path){
   if(eq(a,b))return a;
+  // Discovery criteria are UI preferences, not prospect records. Restore saved preferences.
+  if(path.startsWith('roadToP1PartnersDiscoveryV109/criteria/'))return b===undefined?a:b;
   if(a===undefined)return b;if(b===undefined)return a;
   if(Array.isArray(a)&&Array.isArray(b)){
    if(!a.length)return b;if(!b.length)return a;
