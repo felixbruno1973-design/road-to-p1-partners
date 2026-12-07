@@ -115,6 +115,29 @@
   <div class="modal-actions"><div><button class="btn danger hidden" id="deleteProspectBtn">Supprimer</button></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" id="prepareApproachBtn">Préparer l'approche</button><button class="btn primary" id="saveProspectBtn">Enregistrer</button></div></div>
 </div></div>
 <div class="toast" id="toast"></div>
+<script>
+// V1.0.16 owns its display version; legacy modules must not downgrade it.
+Object.defineProperty(window, 'RTP_VERSION_LOCK', {
+  get: () => '1.0.16', set: () => {}, configurable: false
+});
+(() => {
+  const title = document.querySelector('title');
+  const version = document.querySelector('.version');
+  const footer = document.querySelector('.footer');
+  const stamp = () => {
+    if (document.title !== 'ROAD TO P1 Partners — V1.0.16')
+      document.title = 'ROAD TO P1 Partners — V1.0.16';
+    if (version && version.innerHTML !== 'ROAD TO P1 Partners<br>V1.0.16')
+      version.innerHTML = 'ROAD TO P1 Partners<br>V1.0.16';
+    const label = 'ROAD TO P1 Partners • V1.0.16 • Données enregistrées localement dans ce navigateur';
+    if (footer && footer.textContent !== label) footer.textContent = label;
+  };
+  const observer = new MutationObserver(stamp);
+  for (const node of [title, version, footer])
+    if (node) observer.observe(node, {childList:true, characterData:true, subtree:true});
+  stamp();
+})();
+</script>
 <script src="v114_app.js?v=115"></script>
 <script src="app107.js?v=107"></script>
 <script src="v102_layout_patch.js?v=107"></script>
