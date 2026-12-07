@@ -132,6 +132,44 @@ $('rtp17Pull').onclick=()=>action(async()=>{
  location.reload();
 });
 $('rtp17Draft').onclick=()=>download(snapshot(),'brouillon');
+const recovery=document.createElement('button');recovery.textContent='Récupérer une sauvegarde';bar.appendChild(recovery);
+const input=document.createElement('input');input.type='file';input.accept='.json,application/json';input.hidden=true;bar.appendChild(input);
+recovery.onclick=()=>input.click();
+input.onchange=()=>action(async()=>{
+ const file=input.files[0];input.value='';if(!file)return;
+ const payload=JSON.parse(await file.text());
+ if(payload.format!=='ROAD_TO_P1_PARTNERS_BACKUP')throw Error('Sauvegarde Partners invalide');
+ const saved=clean(payload.storage),current=snapshot(),merged={...current},issues=[];
+ function eq(a,b){return JSON.stringify(a)===JSON.stringify(b)}
+ function merge(a,b,path){
+  if(eq(a,b))return a;
+  if(a===undefined)return b;if(b===undefined)return a;
+  if(Array.isArray(a)&&Array.isArray(b)){
+   if(!a.length)return b;if(!b.length)return a;
+   if([...a,...b].every(v=>v&&typeof v==='object'&&typeof v.id==='string')){
+    const out=new Map(a.map(v=>[v.id,v]));for(const v of b)out.set(v.id,merge(out.get(v.id),v,path+'/'+v.id));return [...out.values()];
+   }
+   issues.push(path);return a;
+  }
+  if(a&&b&&typeof a==='object'&&typeof b==='object'&&!Array.isArray(a)&&!Array.isArray(b)){
+   const out=Object.create(null);for(const k of new Set([...Object.keys(a),...Object.keys(b)]))out[k]=merge(Object.hasOwn(a,k)?a[k]:undefined,Object.hasOwn(b,k)?b[k]:undefined,path+'/'+k);return out;
+  }
+  issues.push(path);return a;
+ }
+ for(const k of Object.keys(saved)){
+  if(!(k in current)){merged[k]=saved[k];continue}
+  if(current[k]===saved[k])continue;
+  merged[k]=JSON.stringify(merge(JSON.parse(current[k]),JSON.parse(saved[k]),k));
+ }
+ if(issues.length){download(saved,'sauvegarde-conflit');throw Error('Fusion interrompue : '+issues.length+' différences à vérifier ('+issues.slice(0,5).join(', ')+'). Aucune donnée remplacée.')}
+ if(equal(current,merged)){say('Toutes les données de cette sauvegarde sont déjà présentes.');return}
+ if(!confirm('Fusion sans écrasement détecté. Ajouter les données de cette sauvegarde au brouillon local ?'))return;
+ download(current,'avant-recuperation');
+ // Persist before reload; startup reloads the application modules from the merged map.
+ durable.setItem(draftKey,JSON.stringify({revision,baseline,storage:merged}));
+ location.reload();
+});
+
 $('rtp17Logout').onclick=()=>{if(dirty()&&!confirm('Des modifications non synchronisées restent dans cet onglet. Se déconnecter ?'))return;remember();token=null;location.reload()};
 window.addEventListener('beforeunload',e=>{if(started&&dirty()){remember();e.preventDefault();e.returnValue=''}});
 app.style.display='none';
