@@ -4,7 +4,7 @@
 const base='https://qrdaatfkfybhitllsjgf.supabase.co',key='sb_publishable_bqRMsy3yxNOhRgNqUWULrw_te3lu5Qb';
 const rowId='partners_workspace_v1',route='/rest/v1/partners_data',filter='?id=eq.'+rowId;
 const keys=new Set(['roadToP1PartnersV100','roadToP1PartnersResearchV100','roadToP1PartnersResearchV101','roadToP1PartnersResearchV102','roadToP1PartnersResearchPersistent','roadToP1PartnersV104Scores','roadToP1PartnersDiscoveryV109']);
-const scripts=["v114_app.js?v=115","app107.js?v=107","v102_layout_patch.js?v=107","v102_knowledge_data1.js?v=107","v102_knowledge_data2.js?v=107","v102_knowledge_data3.js?v=107","v102_knowledge_core.js?v=107","v103_contacts_hierarchy.js?v=107","v104_scoring_mail.js?v=107","v105_sorting_polish.js?v=107","v106_realdata_refusal.js?v=107","v107_followups_alerts.js?v=107","v108_backup_restore.js?v=108","v116_discovery.js?v=116"];
+const scripts=["v114_app.js?v=120","app107.js?v=107","v102_layout_patch.js?v=107","v102_knowledge_data1.js?v=107","v102_knowledge_data2.js?v=107","v102_knowledge_data3.js?v=107","v102_knowledge_core.js?v=107","v103_contacts_hierarchy.js?v=107","v104_scoring_mail.js?v=107","v105_sorting_polish.js?v=107","v106_realdata_refusal.js?v=120","v107_followups_alerts.js?v=107","v108_backup_restore.js?v=108","v116_discovery.js?v=116"];
 const $=id=>document.getElementById(id);
 const session=window.sessionStorage, durable=window.localStorage;
 let refreshToken=null,expiresAt=0,refreshing=null;
