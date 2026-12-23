@@ -33,8 +33,41 @@ function allTracked(){
  for(const [id,r] of Object.entries(st.records||{}))if(r.studiedAt||r.mailAt||r.responseAt||r.abandonedAt)ids.add(id);
  return ids
 }
-function uniqueMailed(){const st=readResearch();return Object.values(st.records||{}).filter(r=>r.mailAt).length}
-function sendsRecorded(){const st=readResearch();return Object.values(st.records||{}).reduce((n,r)=>n+(Array.isArray(r.mailEvents)?r.mailEvents.length:((r.mailAt?1:0)+(r.relanceAt?1:0))),0)}
+const ended=new Set(['refusal','abandoned','abandoned_after_reply']);
+const answered=new Set(['reply','refusal','abandoned_after_reply']);
+const companyKey=v=>norm(v).trim().replace(/\s+/g,' ');
+function recordTracking(r){
+ const dates=new Set([r.mailAt,r.relanceAt,...(Array.isArray(r.mailEvents)?r.mailEvents.map(e=>e?.at):[])].filter(Boolean));
+ return {sent:dates.size,outcome:r.abandonedAt?(r.abandonType==='refusal'?'refusal':r.responseAt?'abandoned_after_reply':'abandoned'):r.responseAt?'reply':'none'};
+}
+function mergeOutcomes(a,b){
+ return a==='refusal'||b==='refusal'?'refusal':
+  ended.has(a)||ended.has(b)?(answered.has(a)||answered.has(b)?'abandoned_after_reply':'abandoned'):
+  answered.has(a)||answered.has(b)?'reply':'none';
+}
+function legacyByCompany(){
+ const out=new Map();
+ for(const [id,r] of Object.entries(readResearch().records||{})){
+  const key=companyKey(cname(id)), n=recordTracking(r), old=out.get(key);
+  out.set(key,old?{sent:Math.max(n.sent,old.sent),outcome:mergeOutcomes(n.outcome,old.outcome)}:n);
+ }
+ return out;
+}
+window.RTP_TRACKING={legacy:name=>legacyByCompany().get(companyKey(name))};
+function trackingStats(real){
+ const legacy=legacyByCompany(), all=new Map(legacy), seen=new Set();
+ for(const x of real){
+  const key=companyKey(x.company)||x.id, fromResearch=legacy.get(key), previous=all.get(key);
+  const own=Math.max(0,Math.floor(Number(x.sentMailCount)||0));
+  const outcome=x.contactOutcome??(x.status==='Abandonné'?mergeOutcomes('abandoned',fromResearch?.outcome):fromResearch?.outcome??'none');
+  const sent=Math.max(own,previous?.sent||0);
+  all.set(key,{sent,outcome:seen.has(key)?mergeOutcomes(previous.outcome,outcome):outcome});
+  seen.add(key);
+ }
+ const rows=[...all.values()];
+ return {sent:rows.reduce((n,r)=>n+r.sent,0),companies:rows.filter(r=>r.sent>0).length,
+  replies:rows.filter(r=>answered.has(r.outcome)).length,stopped:rows.filter(r=>ended.has(r.outcome)).length};
+}
 function migrateMailEvents(){
  const st=readResearch();let changed=false;
  for(const r of Object.values(st.records||{})){
@@ -54,8 +87,6 @@ function logConfirmedMail(){
   if(!r.mailEvents.some(e=>e.at===at)){r.mailEvents.push({at,type:r.relanceAt===at?'relance':'initial'});writeResearch(st);dashboard()}
  },80)
 }
-function replies(){const st=readResearch();return Object.values(st.records||{}).filter(r=>r.responseAt).length}
-function stopped(){const st=readResearch();return Object.values(st.records||{}).filter(r=>r.abandonedAt).length}
 function dueResearch(){const st=readResearch();return Object.values(st.records||{}).filter(r=>!r.abandonedAt&&!r.responseAt&&r.mailAt&&r.followDate&&r.followDate<=today()).length}
 function style(){
  if(document.getElementById('r106style'))return;
@@ -98,21 +129,23 @@ function kpi(label,id,hint){
 function dashboard(){
  const k=document.querySelector('#view-dashboard .kpis');if(!k)return;
  document.getElementById('demoBtn')?.remove();
- const real=readProspects().items?.filter(x=>!isDemo(x))||[],research=readResearch(),tracked=allTracked(),ab=stopped();
+ const real=readProspects().items?.filter(x=>!isDemo(x))||[],research=readResearch(),tracked=allTracked(),counts=trackingStats(real);
  const activeNames=new Set();
  for(const id of tracked)if(!research.records?.[id]?.abandonedAt)activeNames.add(norm(cname(id)));
- for(const x of real)if(x.status!=='Signé')activeNames.add(norm(x.company));
+ for(const x of real){if(!['Signé','Abandonné'].includes(x.status))activeNames.add(norm(x.company));else activeNames.delete(norm(x.company))}
  const prospects=activeNames.size;
  const kp=document.getElementById('kpiProspects');if(kp){kp.textContent=String(prospects);kp.parentElement.querySelector('.label').textContent='Prospects actifs';kp.parentElement.querySelector('.hint').textContent='entreprises réellement suivies'}
- const kpa=document.getElementById('kpiA');if(kpa)kpa.textContent=String(real.filter(x=>x.priority==='A'&&x.status!=='Signé').length);
- const kr=document.getElementById('kpiFollowups');if(kr)kr.textContent=String(real.filter(x=>x.nextDate&&x.nextDate<=today()&&x.status!=='Signé').length+dueResearch());
- const km=document.getElementById('kpiPotential');if(km)km.textContent=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(real.filter(x=>x.status!=='Signé').reduce((a,x)=>a+(+x.potential||0),0));
+ const kpa=document.getElementById('kpiA');if(kpa)kpa.textContent=String(real.filter(x=>x.priority==='A'&&!['Signé','Abandonné'].includes(x.status)).length);
+ const kr=document.getElementById('kpiFollowups');if(kr)kr.textContent=String(real.filter(x=>x.nextDate&&x.nextDate<=today()&&!['Signé','Abandonné'].includes(x.status)).length+dueResearch());
+ const km=document.getElementById('kpiPotential');if(km)km.textContent=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(real.filter(x=>!['Signé','Abandonné'].includes(x.status)).reduce((a,x)=>a+(+x.potential||0),0));
  const ks=document.getElementById('kpiSigned');if(ks)ks.textContent=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'EUR',maximumFractionDigits:0}).format(real.filter(x=>x.status==='Signé').reduce((a,x)=>a+(+x.signed||0),0));
- const defs=[['Mails envoyés','r106Mails','entreprises contactées : '+uniqueMailed()],['Réponses reçues','r106Replies','entreprises ayant répondu'],['Refus / abandons','r106Stopped','dossiers sortis de la prospection']];
- for(const [l,id,h] of defs)if(!document.getElementById(id))k.appendChild(kpi(l,id,h));
- document.getElementById('r106Mails').textContent=String(sendsRecorded());
- document.getElementById('r106Replies').textContent=String(replies());
- document.getElementById('r106Stopped').textContent=String(ab);
+ const defs=[['Mails envoyés','r106Mails','entreprises contactées : '+counts.companies,counts.sent],['Réponses reçues','r106Replies','entreprises ayant répondu',counts.replies],['Refus / abandons','r106Stopped','dossiers sortis de la prospection',counts.stopped]];
+ for(const [label,id,hint,count] of defs){
+  if(!document.getElementById(id))k.appendChild(kpi(label,id,hint));
+  const target=document.getElementById(id), detail=target.parentElement.querySelector('.hint');
+  if(target.textContent!==String(count))target.textContent=String(count);
+  if(detail.textContent!==hint)detail.textContent=hint;
+ }
  const meta=document.querySelector('#view-dashboard .top-real-note');
  if(!meta){const n=document.createElement('div');n.className='r106realnote top-real-note';n.textContent='Tableau de bord calculé uniquement à partir des données réellement enregistrées — données de démonstration exclues.';k.after(n)}
 }
@@ -164,6 +197,7 @@ async function boot(){
  const root=document.querySelector('.main')||document.body;let lock=false;
  new MutationObserver(()=>{if(lock)return;lock=true;requestAnimationFrame(()=>{lock=false;refresh()})}).observe(root,{childList:true,subtree:true});
  document.querySelectorAll('.nav button').forEach(b=>b.addEventListener('click',()=>setTimeout(refresh,40)));
+ document.addEventListener('rtp:prospects-changed',dashboard);
  setInterval(()=>{stamp();dashboard()},1800)
 }
 setTimeout(boot,0);
